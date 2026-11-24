@@ -301,8 +301,9 @@ window.Quarto = {
   <li><a href="#이중차분" id="toc-이중차분" class="nav-link" data-scroll-target="#이중차분"><span class="header-section-number">3.6</span> 이중차분</a></li>
   <li><a href="#층별-비교-버거킹만" id="toc-층별-비교-버거킹만" class="nav-link" data-scroll-target="#층별-비교-버거킹만"><span class="header-section-number">3.7</span> 층별 비교: 버거킹만</a></li>
   <li><a href="#회귀로-같은-값-구하기" id="toc-회귀로-같은-값-구하기" class="nav-link" data-scroll-target="#회귀로-같은-값-구하기"><span class="header-section-number">3.8</span> 회귀로 같은 값 구하기</a></li>
-  <li><a href="#결과-변수를-바꾸면" id="toc-결과-변수를-바꾸면" class="nav-link" data-scroll-target="#결과-변수를-바꾸면"><span class="header-section-number">3.9</span> 결과 변수를 바꾸면</a></li>
-  <li><a href="#이중차분의-핵심-가정-평행추세" id="toc-이중차분의-핵심-가정-평행추세" class="nav-link" data-scroll-target="#이중차분의-핵심-가정-평행추세"><span class="header-section-number">3.10</span> 이중차분의 핵심 가정: 평행추세</a></li>
+  <li><a href="#같은-매장을-두-번-관측한-경우-차분으로-회귀" id="toc-같은-매장을-두-번-관측한-경우-차분으로-회귀" class="nav-link" data-scroll-target="#같은-매장을-두-번-관측한-경우-차분으로-회귀"><span class="header-section-number">3.9</span> 같은 매장을 두 번 관측한 경우: 차분으로 회귀</a></li>
+  <li><a href="#결과-변수를-바꾸면" id="toc-결과-변수를-바꾸면" class="nav-link" data-scroll-target="#결과-변수를-바꾸면"><span class="header-section-number">3.10</span> 결과 변수를 바꾸면</a></li>
+  <li><a href="#이중차분의-핵심-가정-평행추세" id="toc-이중차분의-핵심-가정-평행추세" class="nav-link" data-scroll-target="#이중차분의-핵심-가정-평행추세"><span class="header-section-number">3.11</span> 이중차분의 핵심 가정: 평행추세</a></li>
   </ul></li>
   <li><a href="#평행추세를-그림으로-확인하기-장기기증-등록" id="toc-평행추세를-그림으로-확인하기-장기기증-등록" class="nav-link" data-scroll-target="#평행추세를-그림으로-확인하기-장기기증-등록"><span class="header-section-number">4</span> 평행추세를 그림으로 확인하기: 장기기증 등록</a>
   <ul class="collapse">
@@ -923,33 +924,82 @@ Y = b_0 + b_1 \cdot \text{NJ} + b_2 \cdot \text{after} + b_3 \cdot (\text{NJ} \t
 </ul></li>
 <li>회귀를 쓰면 신뢰구간도 얻을 수 있음: 0을 포함함. 정규직 비율이 늘었다고 확신하기는 어려움
 <ul>
-<li>같은 매장을 두 번 관측했다는 점을 고려하면 표준오차를 다르게 계산해야 하지만 이 강의에서는 다루지 않음</li>
+<li>그런데 이 회귀는 716행을 서로 독립인 관측치처럼 다룸. 실제로는 같은 매장을 두 번 관측한 것이므로 표준오차가 정확하지 않음. 다음 절에서 이 문제를 피하는 방법을 봄</li>
 </ul></li>
 </ul>
 </section>
-<section id="결과-변수를-바꾸면" class="level3" data-number="3.9">
-<h3 data-number="3.9" class="anchored" data-anchor-id="결과-변수를-바꾸면"><span class="header-section-number">3.9</span> 결과 변수를 바꾸면</h3>
+<section id="같은-매장을-두-번-관측한-경우-차분으로-회귀" class="level3" data-number="3.9">
+<h3 data-number="3.9" class="anchored" data-anchor-id="같은-매장을-두-번-관측한-경우-차분으로-회귀"><span class="header-section-number">3.9</span> 같은 매장을 두 번 관측한 경우: 차분으로 회귀</h3>
+<ul>
+<li>매장마다 인상 후 값에서 인상 전 값을 뺀 차분을 먼저 구함</li>
+<li>그 차분을 NJ 더미에 회귀</li>
+</ul>
+<p><span class="math display">\[
+\Delta Y = a + b \cdot \text{NJ}, \quad \Delta Y = Y_{\text{후}} - Y_{\text{전}}
+\]</span></p>
+<ul>
+<li>넓은 형태의 자료(<code>minwage</code>)를 그대로 씀. 한 행이 한 매장이므로 바로 차분을 계산할 수 있음</li>
+</ul>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb20"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a>minwage <span class="ot">&lt;-</span> minwage <span class="sc">|&gt;</span></span>
+<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">d_fullprop =</span> fullpropAfter <span class="sc">-</span> fullpropBefore,</span>
+<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a>         <span class="at">nj =</span> <span class="fu">as.integer</span>(state <span class="sc">==</span> <span class="st">"NJ"</span>))</span>
+<span id="cb20-4"><a href="#cb20-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb20-5"><a href="#cb20-5" aria-hidden="true" tabindex="-1"></a>fit_fd <span class="ot">&lt;-</span> <span class="fu">lm</span>(d_fullprop <span class="sc">~</span> nj, <span class="at">data =</span> minwage)</span>
+<span id="cb20-6"><a href="#cb20-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb20-7"><a href="#cb20-7" aria-hidden="true" tabindex="-1"></a><span class="fu">tidy</span>(fit_fd, <span class="at">conf.int =</span> <span class="cn">TRUE</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 2 × 7
+  term        estimate std.error statistic p.value conf.low conf.high
+  &lt;chr&gt;          &lt;dbl&gt;     &lt;dbl&gt;     &lt;dbl&gt;   &lt;dbl&gt;    &lt;dbl&gt;     &lt;dbl&gt;
+1 (Intercept)  -0.0377    0.0378    -0.997   0.319  -0.112     0.0366
+2 nj            0.0616    0.0419     1.47    0.143  -0.0209    0.144 </code></pre>
+</div>
+</div>
+<ul>
+<li>각 계수의 의미
+<ul>
+<li>절편: PA 매장의 평균 변화</li>
+<li><code>nj</code>: NJ 매장의 평균 변화 − PA 매장의 평균 변화 = 이중차분 추정치</li>
+<li>더미 하나짜리 회귀의 계수는 두 집단의 평균 차이 (8주차)</li>
+</ul></li>
+<li>추정치는 위의 교호작용 회귀와 같음: 차분의 평균은 평균의 차분과 같기 때문</li>
+<li>표준오차는 다름
+<ul>
+<li>매장 하나가 한 행이므로 358개의 관측치가 서로 다른 매장</li>
+<li>같은 매장을 두 번 쓰지 않으므로, 위 회귀에서 생긴 표준오차의 문제가 없음</li>
+<li>같은 매장의 인상 전과 후 값은 서로 관련되어 있음. 차분을 구하면 시간이 지나도 변하지 않는 매장의 특성이 빠짐</li>
+</ul></li>
+<li>이 방법은 같은 단위를 두 시점에 모두 관측한 자료(패널 자료)에만 쓸 수 있음
+<ul>
+<li>두 시점에 서로 다른 단위를 관측한 자료에서는 차분을 구할 수 없으므로 교호작용 회귀를 씀 (아래 Problem Set의 주택 자료가 그런 예)</li>
+</ul></li>
+<li>참고: 보통의 <code>lm()</code> 표준오차는 NJ와 PA 매장의 차분이 퍼진 정도가 같다고 가정함. 두 집단의 크기(291개, 67개)가 많이 다르므로 이 가정이 맞지 않으면 표준오차가 정확하지 않을 수 있음</li>
+</ul>
+</section>
+<section id="결과-변수를-바꾸면" class="level3" data-number="3.10">
+<h3 data-number="3.10" class="anchored" data-anchor-id="결과-변수를-바꾸면"><span class="header-section-number">3.10</span> 결과 변수를 바꾸면</h3>
 <ul>
 <li>정규직 비율은 고용의 구성에 대한 질문. 고용의 수준을 보면 어떨까?</li>
 <li>같은 계산을 결과 변수만 바꾸어 반복</li>
 </ul>
 <div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb20"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a>minwage_long <span class="ot">&lt;-</span> minwage_long <span class="sc">|&gt;</span></span>
-<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">fte =</span> full <span class="sc">+</span> <span class="fl">0.5</span> <span class="sc">*</span> part)   <span class="co"># 시간제 직원은 0.5명으로 계산</span></span>
-<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb20-4"><a href="#cb20-4" aria-hidden="true" tabindex="-1"></a>did_by_outcome <span class="ot">&lt;-</span> <span class="fu">tibble</span>(</span>
-<span id="cb20-5"><a href="#cb20-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">outcome =</span> <span class="fu">c</span>(<span class="st">"fullprop"</span>, <span class="st">"fte"</span>, <span class="st">"full"</span>, <span class="st">"part"</span>),</span>
-<span id="cb20-6"><a href="#cb20-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">description =</span> <span class="fu">c</span>(<span class="st">"정규직 비율"</span>, <span class="st">"정규직 + 0.5 × 시간제"</span>, <span class="st">"정규직 수"</span>, <span class="st">"시간제 수"</span>),</span>
-<span id="cb20-7"><a href="#cb20-7" aria-hidden="true" tabindex="-1"></a>  <span class="at">did =</span> <span class="cn">NA</span></span>
-<span id="cb20-8"><a href="#cb20-8" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb20-9"><a href="#cb20-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb20-10"><a href="#cb20-10" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> (i <span class="cf">in</span> <span class="dv">1</span><span class="sc">:</span><span class="fu">nrow</span>(did_by_outcome)) {</span>
-<span id="cb20-11"><a href="#cb20-11" aria-hidden="true" tabindex="-1"></a>  f <span class="ot">&lt;-</span> <span class="fu">as.formula</span>(<span class="fu">paste</span>(did_by_outcome<span class="sc">$</span>outcome[i], <span class="st">"~ nj * after"</span>))</span>
-<span id="cb20-12"><a href="#cb20-12" aria-hidden="true" tabindex="-1"></a>  fit <span class="ot">&lt;-</span> <span class="fu">lm</span>(f, <span class="at">data =</span> minwage_long)</span>
-<span id="cb20-13"><a href="#cb20-13" aria-hidden="true" tabindex="-1"></a>  did_by_outcome<span class="sc">$</span>did[i] <span class="ot">&lt;-</span> <span class="fu">coef</span>(fit)[<span class="st">"nj:after"</span>]</span>
-<span id="cb20-14"><a href="#cb20-14" aria-hidden="true" tabindex="-1"></a>}</span>
-<span id="cb20-15"><a href="#cb20-15" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb20-16"><a href="#cb20-16" aria-hidden="true" tabindex="-1"></a>did_by_outcome</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb22"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a>minwage_long <span class="ot">&lt;-</span> minwage_long <span class="sc">|&gt;</span></span>
+<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">fte =</span> full <span class="sc">+</span> <span class="fl">0.5</span> <span class="sc">*</span> part)   <span class="co"># 시간제 직원은 0.5명으로 계산</span></span>
+<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb22-4"><a href="#cb22-4" aria-hidden="true" tabindex="-1"></a>did_by_outcome <span class="ot">&lt;-</span> <span class="fu">tibble</span>(</span>
+<span id="cb22-5"><a href="#cb22-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">outcome =</span> <span class="fu">c</span>(<span class="st">"fullprop"</span>, <span class="st">"fte"</span>, <span class="st">"full"</span>, <span class="st">"part"</span>),</span>
+<span id="cb22-6"><a href="#cb22-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">description =</span> <span class="fu">c</span>(<span class="st">"정규직 비율"</span>, <span class="st">"정규직 + 0.5 × 시간제"</span>, <span class="st">"정규직 수"</span>, <span class="st">"시간제 수"</span>),</span>
+<span id="cb22-7"><a href="#cb22-7" aria-hidden="true" tabindex="-1"></a>  <span class="at">did =</span> <span class="cn">NA</span></span>
+<span id="cb22-8"><a href="#cb22-8" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb22-9"><a href="#cb22-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb22-10"><a href="#cb22-10" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> (i <span class="cf">in</span> <span class="dv">1</span><span class="sc">:</span><span class="fu">nrow</span>(did_by_outcome)) {</span>
+<span id="cb22-11"><a href="#cb22-11" aria-hidden="true" tabindex="-1"></a>  f <span class="ot">&lt;-</span> <span class="fu">as.formula</span>(<span class="fu">paste</span>(did_by_outcome<span class="sc">$</span>outcome[i], <span class="st">"~ nj * after"</span>))</span>
+<span id="cb22-12"><a href="#cb22-12" aria-hidden="true" tabindex="-1"></a>  fit <span class="ot">&lt;-</span> <span class="fu">lm</span>(f, <span class="at">data =</span> minwage_long)</span>
+<span id="cb22-13"><a href="#cb22-13" aria-hidden="true" tabindex="-1"></a>  did_by_outcome<span class="sc">$</span>did[i] <span class="ot">&lt;-</span> <span class="fu">coef</span>(fit)[<span class="st">"nj:after"</span>]</span>
+<span id="cb22-14"><a href="#cb22-14" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb22-15"><a href="#cb22-15" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb22-16"><a href="#cb22-16" aria-hidden="true" tabindex="-1"></a>did_by_outcome</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code># A tibble: 4 × 3
   outcome  description               did
@@ -971,8 +1021,8 @@ Y = b_0 + b_1 \cdot \text{NJ} + b_2 \cdot \text{after} + b_3 \cdot (\text{NJ} \t
 <li>무엇을 결과 변수로 볼지는 분석하는 사람이 정하는 것. 결과 변수에 따라 답하는 질문(구성인가 수준인가)이 달라짐</li>
 </ul>
 </section>
-<section id="이중차분의-핵심-가정-평행추세" class="level3" data-number="3.10">
-<h3 data-number="3.10" class="anchored" data-anchor-id="이중차분의-핵심-가정-평행추세"><span class="header-section-number">3.10</span> 이중차분의 핵심 가정: 평행추세</h3>
+<section id="이중차분의-핵심-가정-평행추세" class="level3" data-number="3.11">
+<h3 data-number="3.11" class="anchored" data-anchor-id="이중차분의-핵심-가정-평행추세"><span class="header-section-number">3.11</span> 이중차분의 핵심 가정: 평행추세</h3>
 <ul>
 <li>이중차분은 “처치가 없었다면 NJ도 PA와 같은 만큼 변했을 것”이라고 가정함
 <ul>
@@ -1027,10 +1077,10 @@ Y = b_0 + b_1 \cdot \text{NJ} + b_2 \cdot \text{after} + b_3 \cdot (\text{NJ} \t
 </tbody>
 </table>
 <div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb22"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a>organ <span class="ot">&lt;-</span> <span class="fu">read_csv</span>(<span class="st">"data/organ.csv"</span>)</span>
-<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a>organ <span class="sc">|&gt;</span></span>
-<span id="cb22-4"><a href="#cb22-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">skim</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb24"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a>organ <span class="ot">&lt;-</span> <span class="fu">read_csv</span>(<span class="st">"data/organ.csv"</span>)</span>
+<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a>organ <span class="sc">|&gt;</span></span>
+<span id="cb24-4"><a href="#cb24-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">skim</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output-display">
 <table class="caption-top table table-sm table-striped small">
 <caption>Data summary</caption>
@@ -1185,9 +1235,9 @@ Y = b_0 + b_1 \cdot \text{NJ} + b_2 \cdot \text{after} + b_3 \cdot (\text{NJ} \t
 <li>처치 시작: 2011년 3분기 = <code>Quarter_Num</code> 4. 처치 이전 3분기, 이후 3분기</li>
 </ul>
 <div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb23"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a>organ <span class="ot">&lt;-</span> organ <span class="sc">|&gt;</span></span>
-<span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">ca =</span> <span class="fu">as.integer</span>(State <span class="sc">==</span> <span class="st">"California"</span>),</span>
-<span id="cb23-3"><a href="#cb23-3" aria-hidden="true" tabindex="-1"></a>         <span class="at">after =</span> <span class="fu">as.integer</span>(Quarter_Num <span class="sc">&gt;=</span> <span class="dv">4</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb25"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a>organ <span class="ot">&lt;-</span> organ <span class="sc">|&gt;</span></span>
+<span id="cb25-2"><a href="#cb25-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">ca =</span> <span class="fu">as.integer</span>(State <span class="sc">==</span> <span class="st">"California"</span>),</span>
+<span id="cb25-3"><a href="#cb25-3" aria-hidden="true" tabindex="-1"></a>         <span class="at">after =</span> <span class="fu">as.integer</span>(Quarter_Num <span class="sc">&gt;=</span> <span class="dv">4</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 </section>
 <section id="처치-이전의-추세-비교" class="level3" data-number="4.2">
@@ -1196,14 +1246,14 @@ Y = b_0 + b_1 \cdot \text{NJ} + b_2 \cdot \text{after} + b_3 \cdot (\text{NJ} \t
 <li>캘리포니아와 비교 집단(나머지 26개 주의 평균)의 분기별 추이</li>
 </ul>
 <div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb24"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a>organ_trend <span class="ot">&lt;-</span> organ <span class="sc">|&gt;</span></span>
-<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(ca, Quarter_Num) <span class="sc">|&gt;</span></span>
-<span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarize</span>(<span class="at">rate =</span> <span class="fu">mean</span>(Rate)) <span class="sc">|&gt;</span></span>
-<span id="cb24-4"><a href="#cb24-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ungroup</span>() <span class="sc">|&gt;</span></span>
-<span id="cb24-5"><a href="#cb24-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">group =</span> <span class="fu">if_else</span>(ca <span class="sc">==</span> <span class="dv">1</span>, <span class="st">"캘리포니아"</span>, <span class="st">"비교 집단"</span>))</span>
-<span id="cb24-6"><a href="#cb24-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb24-7"><a href="#cb24-7" aria-hidden="true" tabindex="-1"></a>organ_trend <span class="sc">|&gt;</span></span>
-<span id="cb24-8"><a href="#cb24-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pivot_wider</span>(<span class="at">id_cols =</span> Quarter_Num, <span class="at">names_from =</span> group, <span class="at">values_from =</span> rate)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb26"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a>organ_trend <span class="ot">&lt;-</span> organ <span class="sc">|&gt;</span></span>
+<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(ca, Quarter_Num) <span class="sc">|&gt;</span></span>
+<span id="cb26-3"><a href="#cb26-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarize</span>(<span class="at">rate =</span> <span class="fu">mean</span>(Rate)) <span class="sc">|&gt;</span></span>
+<span id="cb26-4"><a href="#cb26-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ungroup</span>() <span class="sc">|&gt;</span></span>
+<span id="cb26-5"><a href="#cb26-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">group =</span> <span class="fu">if_else</span>(ca <span class="sc">==</span> <span class="dv">1</span>, <span class="st">"캘리포니아"</span>, <span class="st">"비교 집단"</span>))</span>
+<span id="cb26-6"><a href="#cb26-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb26-7"><a href="#cb26-7" aria-hidden="true" tabindex="-1"></a>organ_trend <span class="sc">|&gt;</span></span>
+<span id="cb26-8"><a href="#cb26-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pivot_wider</span>(<span class="at">id_cols =</span> Quarter_Num, <span class="at">names_from =</span> group, <span class="at">values_from =</span> rate)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code># A tibble: 6 × 3
   Quarter_Num `비교 집단` 캘리포니아
@@ -1220,20 +1270,20 @@ Y = b_0 + b_1 \cdot \text{NJ} + b_2 \cdot \text{after} + b_3 \cdot (\text{NJ} \t
 <li><code>ungroup()</code>: 변수 하나로 묶으면 <code>summarize()</code> 뒤에 묶음이 저절로 풀리지만, 변수 둘 이상(<code>ca</code>, <code>Quarter_Num</code>)으로 묶으면 마지막 변수만 풀리고 <code>ca</code>로 묶인 채 남음. 이어서 <code>mutate()</code> 등 다른 작업을 할 때는 <code>ungroup()</code>으로 묶음을 풀어 둠</li>
 </ul>
 <div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb26"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a>organ_trend <span class="sc">|&gt;</span></span>
-<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(<span class="at">x =</span> Quarter_Num, <span class="at">y =</span> rate, <span class="at">color =</span> group)) <span class="sc">+</span></span>
-<span id="cb26-3"><a href="#cb26-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_line</span>() <span class="sc">+</span></span>
-<span id="cb26-4"><a href="#cb26-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_point</span>() <span class="sc">+</span></span>
-<span id="cb26-5"><a href="#cb26-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_vline</span>(<span class="at">xintercept =</span> <span class="fl">3.5</span>, <span class="at">linetype =</span> <span class="st">"dashed"</span>) <span class="sc">+</span></span>
-<span id="cb26-6"><a href="#cb26-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">scale_x_continuous</span>(<span class="at">breaks =</span> <span class="dv">1</span><span class="sc">:</span><span class="dv">6</span>,</span>
-<span id="cb26-7"><a href="#cb26-7" aria-hidden="true" tabindex="-1"></a>                     <span class="at">labels =</span> <span class="fu">c</span>(<span class="st">"10Q4"</span>, <span class="st">"11Q1"</span>, <span class="st">"11Q2"</span>, <span class="st">"11Q3"</span>, <span class="st">"11Q4"</span>, <span class="st">"12Q1"</span>)) <span class="sc">+</span></span>
-<span id="cb26-8"><a href="#cb26-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"분기"</span>, <span class="at">y =</span> <span class="st">"장기기증 등록률"</span>, <span class="at">color =</span> <span class="cn">NULL</span>,</span>
-<span id="cb26-9"><a href="#cb26-9" aria-hidden="true" tabindex="-1"></a>       <span class="at">caption =</span> <span class="st">"점선: 캘리포니아의 제도 변경 (2011년 3분기)"</span>) <span class="sc">+</span></span>
-<span id="cb26-10"><a href="#cb26-10" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme</span>(<span class="at">legend.position =</span> <span class="st">"top"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb28"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a>organ_trend <span class="sc">|&gt;</span></span>
+<span id="cb28-2"><a href="#cb28-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(<span class="at">x =</span> Quarter_Num, <span class="at">y =</span> rate, <span class="at">color =</span> group)) <span class="sc">+</span></span>
+<span id="cb28-3"><a href="#cb28-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_line</span>() <span class="sc">+</span></span>
+<span id="cb28-4"><a href="#cb28-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_point</span>() <span class="sc">+</span></span>
+<span id="cb28-5"><a href="#cb28-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_vline</span>(<span class="at">xintercept =</span> <span class="fl">3.5</span>, <span class="at">linetype =</span> <span class="st">"dashed"</span>) <span class="sc">+</span></span>
+<span id="cb28-6"><a href="#cb28-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">scale_x_continuous</span>(<span class="at">breaks =</span> <span class="dv">1</span><span class="sc">:</span><span class="dv">6</span>,</span>
+<span id="cb28-7"><a href="#cb28-7" aria-hidden="true" tabindex="-1"></a>                     <span class="at">labels =</span> <span class="fu">c</span>(<span class="st">"10Q4"</span>, <span class="st">"11Q1"</span>, <span class="st">"11Q2"</span>, <span class="st">"11Q3"</span>, <span class="st">"11Q4"</span>, <span class="st">"12Q1"</span>)) <span class="sc">+</span></span>
+<span id="cb28-8"><a href="#cb28-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"분기"</span>, <span class="at">y =</span> <span class="st">"장기기증 등록률"</span>, <span class="at">color =</span> <span class="cn">NULL</span>,</span>
+<span id="cb28-9"><a href="#cb28-9" aria-hidden="true" tabindex="-1"></a>       <span class="at">caption =</span> <span class="st">"점선: 캘리포니아의 제도 변경 (2011년 3분기)"</span>) <span class="sc">+</span></span>
+<span id="cb28-10"><a href="#cb28-10" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme</span>(<span class="at">legend.position =</span> <span class="st">"top"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output-display">
 <div>
 <figure class="figure">
-<p><img src="week13_files/figure-html/unnamed-chunk-17-1.png" class="img-fluid figure-img" width="576"></p>
+<p><img src="week13_files/figure-html/unnamed-chunk-18-1.png" class="img-fluid figure-img" width="576"></p>
 </figure>
 </div>
 </div>
@@ -1251,11 +1301,11 @@ Y = b_0 + b_1 \cdot \text{NJ} + b_2 \cdot \text{after} + b_3 \cdot (\text{NJ} \t
 <section id="이중차분-추정" class="level3" data-number="4.3">
 <h3 data-number="4.3" class="anchored" data-anchor-id="이중차분-추정"><span class="header-section-number">4.3</span> 이중차분 추정</h3>
 <div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb27"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a>organ <span class="sc">|&gt;</span></span>
-<span id="cb27-2"><a href="#cb27-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(ca, after) <span class="sc">|&gt;</span></span>
-<span id="cb27-3"><a href="#cb27-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarize</span>(<span class="at">rate =</span> <span class="fu">mean</span>(Rate)) <span class="sc">|&gt;</span></span>
-<span id="cb27-4"><a href="#cb27-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ungroup</span>() <span class="sc">|&gt;</span></span>
-<span id="cb27-5"><a href="#cb27-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">arrange</span>(ca, after)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb29"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a>organ <span class="sc">|&gt;</span></span>
+<span id="cb29-2"><a href="#cb29-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(ca, after) <span class="sc">|&gt;</span></span>
+<span id="cb29-3"><a href="#cb29-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarize</span>(<span class="at">rate =</span> <span class="fu">mean</span>(Rate)) <span class="sc">|&gt;</span></span>
+<span id="cb29-4"><a href="#cb29-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ungroup</span>() <span class="sc">|&gt;</span></span>
+<span id="cb29-5"><a href="#cb29-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">arrange</span>(ca, after)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code># A tibble: 4 × 3
      ca after  rate
@@ -1267,9 +1317,9 @@ Y = b_0 + b_1 \cdot \text{NJ} + b_2 \cdot \text{after} + b_3 \cdot (\text{NJ} \t
 </div>
 </div>
 <div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb29"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a>fit_organ <span class="ot">&lt;-</span> <span class="fu">lm</span>(Rate <span class="sc">~</span> ca <span class="sc">*</span> after, <span class="at">data =</span> organ)</span>
-<span id="cb29-2"><a href="#cb29-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb29-3"><a href="#cb29-3" aria-hidden="true" tabindex="-1"></a><span class="fu">coef</span>(fit_organ)[<span class="st">"ca:after"</span>]</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb31"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a>fit_organ <span class="ot">&lt;-</span> <span class="fu">lm</span>(Rate <span class="sc">~</span> ca <span class="sc">*</span> after, <span class="at">data =</span> organ)</span>
+<span id="cb31-2"><a href="#cb31-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb31-3"><a href="#cb31-3" aria-hidden="true" tabindex="-1"></a><span class="fu">coef</span>(fit_organ)[<span class="st">"ca:after"</span>]</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>   ca:after 
 -0.02245897 </code></pre>
