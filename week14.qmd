@@ -1,0 +1,372 @@
+---
+title: "14주차. 추가 주제 (1): 군집분석과 지도"
+execute:
+  echo: true
+  message: false
+  warning: false
+number-sections: true
+---
+
+## 도입
+
+- 지금까지는 결과 변수가 정해진 문제를 다룸
+  - 10, 11주차: 결과 변수를 예측하기
+  - 12, 13주차: 처치가 결과 변수에 미친 효과 알아내기
+- 이번 주의 문제에는 결과 변수가 없음
+  - 질문: 여러 특성이 비슷한 나라끼리 묶으면 어떤 그룹이 나오는가? 그 그룹은 지도에서 어떻게 보이는가?
+  - 정답(결과 변수) 없이 자료 안의 구조를 찾는 방법을 비지도 학습(unsupervised learning)이라고 부름. 군집분석(cluster analysis)은 그 대표적인 방법
+
+- 이번 주의 흐름
+  - k-평균 군집분석으로 나라들을 몇 개의 군집으로 나누기
+  - 나라별 자료를 세계지도에 붙여 그리기
+  - 군집분석 결과를 지도로 보기
+
+```{r}
+library(tidyverse)
+library(janitor)
+library(skimr)
+library(broom)
+library(WDI)
+library(sf)
+library(rnaturalearth)
+```
+
+- 새로 설치할 패키지: `WDI`, `sf`, `rnaturalearth`, `rnaturalearthdata`
+  - `install.packages(c("WDI", "sf", "rnaturalearth", "rnaturalearthdata"))`
+  - `rnaturalearthdata`는 `library()`로 부르지 않아도 됨. `rnaturalearth`가 지도 자료를 꺼낼 때 사용함
+
+
+## 군집분석
+
+### 데이터: 세계개발지표(WDI)
+
+- 세계은행의 세계개발지표(World Development Indicators)를 `WDI` 패키지로 바로 받아옴
+- 2022년, 세 가지 지표
+
+| 변수 | 내용 | WDI 코드 |
+| :--- | :--- | :--- |
+| `gdp_pc` | 1인당 GDP (구매력평가 기준, 2021년 국제달러) | NY.GDP.PCAP.PP.KD |
+| `life_exp` | 기대수명 (년) | SP.DYN.LE00.IN |
+| `urban` | 도시 인구 비율 (%) | SP.URB.TOTL.IN.ZS |
+
+```{r}
+wdi_raw <- WDI(country = "all",
+               indicator = c(gdp_pc = "NY.GDP.PCAP.PP.KD",
+                             life_exp = "SP.DYN.LE00.IN",
+                             urban = "SP.URB.TOTL.IN.ZS"),
+               start = 2022, end = 2022,
+               extra = TRUE)
+
+wdi_raw |>
+  skim()
+```
+
+- `indicator = c(새 이름 = "코드")`: 받아온 지표의 열 이름을 바로 정할 수 있음
+- `extra = TRUE`: 지역(`region`), 소득 그룹(`income`) 등 나라에 대한 정보를 함께 받아옴
+- 자료에는 나라만 있는 것이 아님. "World", "East Asia & Pacific" 같은 집계 지역도 들어 있음
+
+```{r}
+wdi_raw |>
+  tabyl(region) |>
+  adorn_rounding(3)
+```
+
+- 집계 지역은 `region`이 `"Aggregates"`인 행. 이 행들과 지표에 결측치가 있는 나라는 뺌
+- 1인당 GDP는 나라 사이의 차이가 매우 크므로 로그를 취함 (7주차, 8주차)
+
+```{r}
+countries <- wdi_raw |>
+  filter(region != "Aggregates") |>
+  drop_na(gdp_pc, life_exp, urban) |>
+  mutate(log_gdp_pc = log(gdp_pc)) |>
+  select(country, iso3c, region, gdp_pc, log_gdp_pc, life_exp, urban)
+
+nrow(countries)
+```
+
+### 거리와 표준화
+
+- 군집분석의 기본 생각: 특성이 가까운 나라끼리 같은 군집에 넣음
+- "가깝다"는 것은 거리로 잼. 변수가 세 개면 3차원 공간에서 두 점 사이의 거리
+
+$$
+d(i, j) = \sqrt{(x_{1i} - x_{1j})^2 + (x_{2i} - x_{2j})^2 + (x_{3i} - x_{3j})^2}
+$$
+
+- 문제: 변수마다 단위와 퍼진 정도가 다름
+
+```{r}
+countries |>
+  summarize(across(c(log_gdp_pc, life_exp, urban), sd))
+```
+
+- 도시 인구 비율(%)은 표준편차가 크고, 로그 1인당 GDP는 작음. 그대로 거리를 재면 표준편차가 큰 변수가 거리를 거의 결정함
+  - 예: 도시 인구 비율 10%p 차이와 로그 1인당 GDP 1 차이(약 2.7배) 중 어느 쪽이 "더 먼" 것인지는 단위를 어떻게 정하느냐에 달림
+- 해결: 변수마다 평균을 빼고 표준편차로 나눔 (표준화)
+
+$$
+z = \frac{x - \bar{x}}{s_x}
+$$
+
+```{r}
+X <- countries |>
+  select(log_gdp_pc, life_exp, urban) |>
+  scale()
+
+head(X)
+```
+
+- `scale()`: 열마다 표준화. 결과는 데이터프레임이 아니라 행렬(matrix)
+- 표준화하면 모든 변수가 평균 0, 표준편차 1. 이제 세 변수가 거리에 같은 무게로 들어감
+
+### k-평균 군집분석(k-means clustering)
+
+- 군집의 수 $k$를 먼저 정해야 함
+- 방법
+  1. 군집의 중심 $k$개를 아무렇게나 정함
+  2. 각 나라를 가장 가까운 중심의 군집에 넣음
+  3. 군집마다 속한 나라들의 평균으로 중심을 다시 계산
+  4. 군집이 더 이상 바뀌지 않을 때까지 2, 3을 반복
+- 목표: 각 나라와 그 나라가 속한 군집 중심 사이 거리의 제곱합(군집 내 제곱합, within-cluster sum of squares)을 작게 만듦
+
+```{r}
+set.seed(2026)
+km3 <- kmeans(X, centers = 3, nstart = 25)
+
+tidy(km3)
+```
+
+- `centers = 3`: 군집의 수
+- `nstart = 25`: 처음 중심을 25번 다르게 정해 보고 그중 군집 내 제곱합이 가장 작은 결과를 고름
+  - 처음 중심을 어떻게 정하느냐에 따라 결과가 달라질 수 있기 때문
+- `set.seed()`: 처음 중심을 무작위로 정하므로, 같은 결과를 다시 얻으려면 필요함 (10주차)
+- `tidy()`: 군집별 중심(표준화된 값), 크기(`size`), 군집 내 제곱합(`withinss`)
+- 군집 번호(1, 2, 3)에는 순서의 의미가 없음. `set.seed()`의 숫자를 바꾸면 번호가 바뀔 수 있음
+
+### 군집 해석하기
+
+- `augment()`: 원래 자료에 군집 번호(`.cluster`)를 붙임
+
+```{r}
+countries_cl <- augment(km3, countries)
+
+countries_cl |>
+  select(country, .cluster) |>
+  head()
+```
+
+- 표준화된 값은 해석하기 어려우므로, 원래 단위로 군집별 평균을 구함
+
+```{r}
+countries_cl |>
+  group_by(.cluster) |>
+  summarize(n = n(),
+            gdp_pc = mean(gdp_pc),
+            life_exp = mean(life_exp),
+            urban = mean(urban))
+```
+
+<!-- TODO: 렌더링 후 숫자를 보고 군집 이름 붙이기 -->
+- 군집마다 평균을 보고 이름을 붙여 봄 (예: "소득 높음, 기대수명 높음, 도시화 높음")
+- 각 군집에 어떤 나라가 들어갔는지도 확인
+
+```{r}
+countries_cl |>
+  filter(country %in% c("Korea, Rep.", "Japan", "China", "United States",
+                        "India", "Viet Nam", "Nigeria", "Brazil")) |>
+  select(country, .cluster, gdp_pc, life_exp, urban)
+```
+
+- 그림으로 보기: 변수가 셋이라 한 그림에 다 그릴 수 없으므로 두 변수만 골라 그림
+
+```{r}
+#| fig-width: 6
+#| fig-height: 4
+
+countries_cl |>
+  ggplot(aes(x = log_gdp_pc, y = life_exp, color = .cluster)) +
+  geom_point() +
+  labs(x = "로그 1인당 GDP", y = "기대수명", color = "군집")
+```
+
+- 그림에서 겹쳐 보이는 점들은 세 번째 변수(도시 인구 비율)에서 다를 수 있음
+
+### 군집의 수 고르기
+
+- $k$를 늘리면 군집 내 제곱합은 항상 줄어듦. 나라 수만큼 군집을 만들면 0
+  - 10주차와 같은 문제: 군집 내 제곱합이 작다고 좋은 것이 아님
+- 엘보 그림(elbow plot): $k$를 바꿔 가며 군집 내 제곱합을 그리고, 더 늘려도 크게 줄지 않는 지점(팔꿈치)을 찾음
+
+```{r}
+elbow <- tibble(k = 1:10, tot_withinss = NA)
+
+for (i in 1:nrow(elbow)) {
+  set.seed(2026)
+  km <- kmeans(X, centers = elbow$k[i], nstart = 25)
+  elbow$tot_withinss[i] <- km$tot.withinss
+}
+
+elbow
+```
+
+```{r}
+#| fig-width: 5
+#| fig-height: 3.5
+
+elbow |>
+  ggplot(aes(x = k, y = tot_withinss)) +
+  geom_line() +
+  geom_point() +
+  scale_x_continuous(breaks = 1:10) +
+  labs(x = "군집의 수 (k)", y = "군집 내 제곱합")
+```
+
+- `km$tot.withinss`: 모든 군집의 군집 내 제곱합을 더한 값
+- 팔꿈치가 뚜렷하지 않은 경우가 많음. 그럴 때는 결과를 해석할 수 있는지, 분석의 목적에 맞는지를 함께 보고 정함
+- 이 강의에서는 해석하기 쉬운 $k = 3$을 그대로 씀
+
+
+## 지도 그리기
+
+### 공간 자료와 `sf` 패키지
+
+- 지도를 그리려면 나라마다 경계선의 좌표가 필요함
+- `sf` 패키지의 자료 형식(simple features): 보통의 데이터프레임에 경계선 정보를 담은 `geometry` 열이 하나 더 붙은 것
+  - 그래서 `filter()`, `select()`, `left_join()` 등 지금까지 쓴 함수를 그대로 쓸 수 있음
+- `rnaturalearth` 패키지: 세계 나라 경계 자료(Natural Earth)를 `sf` 형식으로 제공
+
+```{r}
+world <- ne_countries(returnclass = "sf") |>
+  filter(iso_a3_eh != "ATA") |>
+  select(name, iso_a3_eh)
+
+world |>
+  head(3)
+```
+
+- `filter(iso_a3_eh != "ATA")`: 남극(ATA)은 지도에서 넓은 자리를 차지하지만 분석할 자료가 없으므로 뺌
+- `select()`로 열을 골라도 `geometry` 열은 저절로 남음
+- `iso_a3_eh`: 나라의 세 글자 코드(ISO 3166-1 alpha-3, 예: KOR). WDI의 `iso3c`와 같은 코드
+  - 같은 자료에 `iso_a3`라는 열도 있지만, 프랑스와 노르웨이 등 일부 나라의 값이 `-99`로 비어 있음. 그래서 `iso_a3_eh`를 씀
+
+### 경계선만 그리기
+
+```{r}
+#| fig-width: 8
+#| fig-height: 4
+
+world |>
+  ggplot() +
+  geom_sf()
+```
+
+- `geom_sf()`: `geometry` 열을 읽어 경계선을 그림. x, y를 따로 정하지 않아도 됨
+
+### 나라별 자료 붙이기
+
+- 나라 코드로 지도 자료와 WDI 자료를 합침 (7주차의 `left_join()`)
+
+```{r}
+world_cl <- world |>
+  left_join(countries_cl, by = c("iso_a3_eh" = "iso3c"))
+
+class(world_cl)
+```
+
+- `by = c("iso_a3_eh" = "iso3c")`: 두 자료에서 열 이름이 다를 때 짝을 지어 줌
+- 지도 자료를 왼쪽에 둠. 그래야 결과가 `sf` 형식으로 남아 `geom_sf()`로 그릴 수 있음
+- 지도에는 있지만 WDI 자료가 없는 곳(예: 대만, 서사하라)은 값이 NA가 됨
+
+### 단계구분도(choropleth map)
+
+- 지역마다 값에 따라 색을 칠한 지도
+
+```{r}
+#| fig-width: 8
+#| fig-height: 4
+
+world_cl |>
+  ggplot() +
+  geom_sf(aes(fill = log_gdp_pc)) +
+  scale_fill_viridis_c(na.value = "grey90") +
+  labs(fill = "로그 1인당 GDP") +
+  theme_void()
+```
+
+- `aes(fill = )`: 칠할 색을 정하는 변수
+- `scale_fill_viridis_c()`: 연속 변수용 색. 색약이 있어도 구분하기 쉽고, 흑백으로 인쇄해도 밝기로 구분됨
+- `na.value = "grey90"`: 자료가 없는 나라는 옅은 회색으로
+- `theme_void()`: 지도에는 축과 격자가 필요 없으므로 모두 지움
+
+### 군집분석 결과를 지도로
+
+```{r}
+#| fig-width: 8
+#| fig-height: 4
+
+map_cluster <- world_cl |>
+  ggplot() +
+  geom_sf(aes(fill = .cluster)) +
+  scale_fill_brewer(palette = "Set2", na.value = "grey90") +
+  labs(fill = "군집") +
+  theme_void()
+
+map_cluster
+```
+
+- 군집 번호는 범주이므로 범주용 색(`scale_fill_brewer()`)을 씀
+<!-- TODO: 렌더링 후 지도에서 보이는 지리적 패턴 한두 줄 -->
+- 군집분석에는 위치 정보를 넣지 않았음. 그런데도 비슷한 군집의 나라들이 지역별로 모여 있는지 살펴볼 것
+
+```{r}
+#| eval: false
+
+ggsave("map_cluster.png", map_cluster, width = 8, height = 4)
+```
+
+
+## 정리
+
+| 하고 싶은 일 | 사용할 코드 |
+| :--- | :--- |
+| 세계은행 지표 받아오기 | `WDI(country = "all", indicator = c(이름 = "코드"), start = , end = , extra = TRUE)` |
+| 변수 표준화 | `scale()` |
+| k-평균 군집분석 | `set.seed()` 후 `kmeans(X, centers = k, nstart = 25)` |
+| 군집 번호 붙이기 | `augment(km, data)` |
+| 군집 내 제곱합 | `km$tot.withinss` |
+| 세계지도 자료 | `ne_countries(returnclass = "sf")` |
+| 지도 그리기 | `ggplot() + geom_sf(aes(fill = ))` |
+
+- 군집분석을 할 때 생각할 점
+  - 어떤 변수를 넣었는가? 넣는 변수가 바뀌면 군집도 바뀜
+  - 변수를 표준화했는가?
+  - 군집의 수는 어떻게 정했는가?
+  - 군집에 붙인 이름이 군집별 평균과 맞는가?
+
+
+## 더 공부할 주제
+
+- 계층적 군집분석(hierarchical clustering): $k$를 미리 정하지 않고, 가까운 것끼리 차례로 묶어 나무 모양의 그림(덴드로그램)을 그림. `dist()`, `hclust()`
+- 실루엣 계수(silhouette): 각 관측치가 자기 군집에 얼마나 잘 맞는지를 재는 지표. 군집의 수를 정할 때도 씀 (`cluster` 패키지)
+- 지도 투영법: 둥근 지구를 평면에 옮기는 방법. `coord_sf(crs = )`로 바꿀 수 있음
+- 한국 지도: 시도, 시군구 경계 파일(예: 통계지리정보서비스 SGIS)을 `sf::read_sf()`로 읽으면 같은 방식으로 그릴 수 있음
+- 움직이는 지도: `leaflet` 패키지
+
+
+## 실습
+
+::: {.callout-important title="주의사항"}
+
+- 마감: 12월 10일 (목) 오후 6시
+
+- 아래 문제 1에 대한 답안을 작성하고 week14_ex_학번.R과 week14_ex_학번.docx를 E-class로 제출하세요.
+
+- 위의 분석에 사용한 코드를 잘 읽어보고 연습한 후 문제에 답변할 때 활용하세요.
+
+:::
+
+1. 군집의 수를 바꾸어 다시 분석하시오.
+
+   (1) 수업과 같은 자료와 변수로 $k = 5$인 k-평균 군집분석을 하시오 (`set.seed(2026)`, `nstart = 25`). 군집별 나라 수와 `gdp_pc`, `life_exp`, `urban`의 평균을 표로 정리하시오.
+
+   (2) (1)의 결과를 세계지도로 그리고 그림 파일로 저장하시오. 수업에서 그린 $k = 3$의 지도와 비교해 무엇이 달라졌는지 두세 문장으로 쓰시오.
