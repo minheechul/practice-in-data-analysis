@@ -9,12 +9,12 @@ number-sections: true
 
 ## 도입
 
-- 지금까지는 결과 변수가 정해진 문제를 다룸
+<!-- - 지금까지는 결과 변수가 정해진 문제를 다룸
   - 10, 11주차: 결과 변수를 예측하기
-  - 12, 13주차: 처치가 결과 변수에 미친 효과 알아내기
+  - 12, 13주차: 처치가 결과 변수에 미친 효과 알아내기 -->
 - 이번 주의 문제에는 결과 변수가 없음
   - 질문: 여러 특성이 비슷한 나라끼리 묶으면 어떤 그룹이 나오는가? 그 그룹은 지도에서 어떻게 보이는가?
-  - 정답(결과 변수) 없이 자료 안의 구조를 찾는 방법을 비지도 학습(unsupervised learning)이라고 부름. 군집분석(cluster analysis)은 그 대표적인 방법
+  - 결과 변수 없이 자료 안의 구조를 찾는 방법을 비지도 학습(unsupervised learning)이라고 부름. 군집분석(cluster analysis)은 그 대표적인 방법
 
 - 이번 주의 흐름
   - k-평균 군집분석으로 나라들을 몇 개의 군집으로 나누기
@@ -129,6 +129,83 @@ head(X)
   4. 군집이 더 이상 바뀌지 않을 때까지 2, 3을 반복
 - 목표: 각 나라와 그 나라가 속한 군집 중심 사이 거리의 제곱합(군집 내 제곱합, within-cluster sum of squares)을 작게 만듦
 
+- 아래 그림은 가상 자료(점 300개)로 위의 1~4단계를 차례로 보여 줌. 그림의 점 하나가 본문의 나라 하나에 해당함
+  - Play를 누르거나 슬라이더를 움직여 볼 것. 슬라이더의 `1-2`는 1번째 반복의 단계 2라는 뜻
+  - 점의 색과 모양(동그라미, 세모, 마름모, 십자)이 그 점이 속한 군집을 나타냄. 테두리가 굵은 큰 기호가 그 군집의 중심
+  - 처음 중심 두 개가 일부러 왼쪽 덩어리에 몰려 있음. 반복하면서 그중 하나가 아래쪽 덩어리로 옮겨 감
+
+```{r}
+#| echo: false
+
+set.seed(14)
+km_pts <- tibble(cx = c(0, 4, 8, 4), cy = c(0, 5, 0, -4),
+                 n = c(80, 70, 80, 70), s = c(1.4, 0.8, 1.3, 0.8)) |>
+  pmap_dfr(\(cx, cy, n, s) tibble(x = rnorm(n, cx, s), y = rnorm(n, cy, s))) |>
+  mutate(id = row_number())
+
+km_k <- 4
+km_pal <- c("#66C2A5", "#FC8D62", "#8DA0CB", "#E78AC3")
+km_sym <- c("circle", "triangle-up", "diamond", "cross")
+km_cen <- tibble(cluster = 1:km_k, x = c(-1.5, 1.5, 4.5, 9), y = c(-0.5, 0.5, 6.5, 1))
+
+km_p <- list()
+km_c <- list()
+km_info <- tibble(step = character(), desc = character())
+km_add <- function(step, desc, cl, cen) {
+  km_p[[step]] <<- km_pts |> mutate(step = step,
+                                         col = if (is.null(cl)) "#999999" else km_pal[cl],
+                                         sym = if (is.null(cl)) "circle" else km_sym[cl])
+  km_c[[step]] <<- cen |> mutate(step = step, col = km_pal[cluster], sym = km_sym[cluster])
+  km_info <<- add_row(km_info, step = step, desc = desc)
+}
+
+km_add("시작", "단계 1: 중심 4개를 아무렇게나 정함", NULL, km_cen)
+
+prev_cl <- NULL
+
+for (it in 1:10) {
+  d <- sapply(1:km_k, \(j) (km_pts$x - km_cen$x[j])^2 + (km_pts$y - km_cen$y[j])^2)
+  cl <- max.col(-d)
+  if (!is.null(prev_cl) && all(cl == prev_cl)) {
+    km_add("끝", paste0(it, "번째 반복 · 단계 4: 군집이 더 이상 바뀌지 않음 → 끝"), cl, km_cen)
+    break
+  }
+  km_add(paste0(it, "-2"), paste0(it, "번째 반복 · 단계 2: 각 점을 가장 가까운 중심의 군집에 넣음"), cl, km_cen)
+  prev_cl <- cl
+  new_cen <- km_pts |>
+    mutate(cluster = cl) |>
+    group_by(cluster) |>
+    summarize(x = mean(x), y = mean(y))
+  km_cen <- new_cen
+  km_add(paste0(it, "-3"), paste0(it, "번째 반복 · 단계 3: 군집마다 평균으로 중심을 다시 계산"), cl, km_cen)
+}
+
+km_lv <- km_info$step
+km_P <- bind_rows(km_p) |> mutate(step = factor(step, km_lv))
+km_C <- bind_rows(km_c) |> mutate(step = factor(step, km_lv))
+km_T <- km_info |> mutate(step = factor(step, km_lv), x = -4, y = 7.5)
+
+plotly::plot_ly() |>
+  plotly::add_markers(data = km_P, x = ~x, y = ~y, frame = ~step, ids = ~id,
+                      marker = list(color = ~I(col), symbol = ~I(sym), size = 7, opacity = 0.8,
+                                    line = list(width = 0.5, color = "grey30")),
+                      hoverinfo = "none", showlegend = FALSE) |>
+  plotly::add_markers(data = km_C, x = ~x, y = ~y, frame = ~step, ids = ~cluster,
+                      marker = list(symbol = ~I(sym), size = 22, color = ~I(col),
+                                    line = list(width = 2, color = "black")),
+                      hoverinfo = "none", showlegend = FALSE) |>
+  plotly::add_text(data = km_T, x = ~x, y = ~y, frame = ~step, text = ~desc,
+                   textposition = "middle right", textfont = list(size = 15),
+                   hoverinfo = "none", showlegend = FALSE) |>
+  plotly::layout(xaxis = list(visible = FALSE, range = c(-4.5, 11.5)),
+                 yaxis = list(visible = FALSE, range = c(-7, 8.5))) |>
+  plotly::animation_opts(frame = 1200, transition = 500, redraw = FALSE) |>
+  plotly::animation_slider(currentvalue = list(prefix = "반복-단계: ")) |>
+  plotly::config(displayModeBar = FALSE)
+```
+
+- `nstart = 25`가 필요한 이유도 이 그림에서 볼 수 있음: 처음 중심을 어디에 두느냐에 따라 반복 횟수와, 경우에 따라서는 최종 군집도 달라짐
+
 ```{r}
 set.seed(2026)
 km3 <- kmeans(X, centers = 3, nstart = 25)
@@ -166,8 +243,11 @@ countries_cl |>
             urban = mean(urban))
 ```
 
-<!-- TODO: 렌더링 후 숫자를 보고 군집 이름 붙이기 -->
-- 군집마다 평균을 보고 이름을 붙여 봄 (예: "소득 높음, 기대수명 높음, 도시화 높음")
+- 군집마다 평균을 보고 이름을 붙여 봄
+  - 군집 1: 소득, 기대수명, 도시화가 모두 중간인 나라
+  - 군집 2: 소득, 기대수명, 도시화가 모두 높은 나라
+  - 군집 3: 소득, 기대수명, 도시화가 모두 낮은 나라
+- 세 변수가 대체로 함께 움직이므로, 세 군집은 "발전 수준"을 낮음, 중간, 높음으로 나눈 것에 가까움. k-평균은 자료에 뚜렷한 덩어리가 없어도 항상 k개의 군집을 만듦
 - 각 군집에 어떤 나라가 들어갔는지도 확인
 
 ```{r}
@@ -184,12 +264,33 @@ countries_cl |>
 #| fig-height: 4
 
 countries_cl |>
-  ggplot(aes(x = log_gdp_pc, y = life_exp, color = .cluster)) +
-  geom_point() +
-  labs(x = "로그 1인당 GDP", y = "기대수명", color = "군집")
+  ggplot(aes(x = log_gdp_pc, y = life_exp, color = .cluster, shape = .cluster)) +
+  geom_point(size = 2) +
+  scale_color_brewer(palette = "Set2") +
+  scale_shape_manual(values = c(16, 15, 18)) +
+  labs(x = "로그 1인당 GDP", y = "기대수명", color = "군집", shape = "군집")
 ```
 
 - 그림에서 겹쳐 보이는 점들은 세 번째 변수(도시 인구 비율)에서 다를 수 있음
+
+- 세 변수를 모두 쓰려면 3차원 그림을 그림. 마우스로 끌면 돌려 볼 수 있고, 점에 마우스를 올리면 나라 이름이 보임
+
+```{r}
+#| echo: false
+
+countries_cl |>
+  plotly::plot_ly(x = ~log_gdp_pc, y = ~urban, z = ~life_exp,
+                  color = ~.cluster, colors = "Set2",
+                  symbol = ~.cluster, symbols = c("circle", "square", "diamond"),
+                  text = ~country, hoverinfo = "text") |>
+  plotly::add_markers(marker = list(size = 4)) |>
+  plotly::layout(scene = list(xaxis = list(title = "로그 1인당 GDP"),
+                              yaxis = list(title = "도시 인구 비율"),
+                              zaxis = list(title = "기대수명")),
+                 legend = list(title = list(text = "군집")))
+```
+
+- 2차원 그림에서 겹쳐 보이던 점들이 세 번째 축(도시 인구 비율)에서 떨어져 있는지 돌려 가며 확인해 볼 것
 
 ### 군집의 수 고르기
 
@@ -315,8 +416,9 @@ map_cluster
 ```
 
 - 군집 번호는 범주이므로 범주용 색(`scale_fill_brewer()`)을 씀
-<!-- TODO: 렌더링 후 지도에서 보이는 지리적 패턴 한두 줄 -->
 - 군집분석에는 위치 정보를 넣지 않았음. 그런데도 비슷한 군집의 나라들이 지역별로 모여 있는지 살펴볼 것
+- 브라질, 아르헨티나, 칠레 등 남미의 일부 나라가 북미, 서유럽과 같은 군집에 들어감. 소득은 군집 2의 다른 나라들보다 낮지만 도시화율이 높기 때문
+  - 3차원 그림을 위에서 내려다보면(로그 1인당 GDP와 도시화율만 보이는 각도) 이 점을 확인할 수 있음. 브라질에 마우스를 올려 볼 것
 
 ```{r}
 #| eval: false
@@ -367,6 +469,8 @@ ggsave("map_cluster.png", map_cluster, width = 8, height = 4)
 
 1. 군집의 수를 바꾸어 다시 분석하시오.
 
-   (1) 수업과 같은 자료와 변수로 $k = 5$인 k-평균 군집분석을 하시오 (`set.seed(2026)`, `nstart = 25`). 군집별 나라 수와 `gdp_pc`, `life_exp`, `urban`의 평균을 표로 정리하시오.
+   (1) 수업과 같은 자료와 변수로 $k = 2$와 $k = 4$인 k-평균 군집분석을 각각 하시오 (`set.seed(2026)`, `nstart = 25`). 각 결과에 대해 군집별 나라 수와 `gdp_pc`, `life_exp`, `urban`의 평균을 표로 정리하시오.
 
-   (2) (1)의 결과를 세계지도로 그리고 그림 파일로 저장하시오. 수업에서 그린 $k = 3$의 지도와 비교해 무엇이 달라졌는지 두세 문장으로 쓰시오.
+   (2) $k = 2$와 $k = 4$ 각각에 대해, (1)의 표를 보고 각 군집이 어떤 나라들의 그룹인지 설명하시오.
+
+   (3) $k = 2$와 $k = 4$ 중 하나를 골라 그 결과를 세계지도로 그리고 그림 파일로 저장하시오.
