@@ -48,6 +48,7 @@ website:
           - week12.qmd    
           - week13.qmd    
           - week14.qmd  
+          - week16.qmd
           
 
 format:
