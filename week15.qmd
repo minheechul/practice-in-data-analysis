@@ -36,19 +36,32 @@ number-sections: true
 
 ```{r}
 library(tidyverse)
+library(janitor)
+library(skimr)
 library(tidytext)
 library(RmecabKo)
+library(text2vec)
 ```
 
 - 새로 설치할 패키지: `tidytext`, `RmecabKo`, `text2vec`
   - `install.packages(c("tidytext", "RmecabKo", "text2vec"))`
   - `tidytext`: tidyverse 방식으로 텍스트를 다루는 패키지
   - `RmecabKo`: 한국어 형태소 분석기(mecab-ko)를 R에서 쓰게 해 주는 패키지. 설치하면 형태소 분석에 필요한 사전까지 함께 들어옴
-  - `text2vec`: IMDB 영화 리뷰 자료를 쓰기 위해 설치함. `library()`로 부르지 않아도 됨
+  - `text2vec`: IMDB 영화 리뷰 자료(`movie_review`)가 들어 있는 패키지
 - 자료
   - `nsmc_10k.csv`: 네이버 영화 리뷰 1만 건. E-class에서 받음
   - `knu_lexicon.csv`: KNU 한국어 감성사전. E-class에서 받음
   - 두 파일 모두 프로젝트의 `data` 폴더에 넣을 것
+- 이번 주에 쓰는 자료
+
+| 자료 이름 | 무엇인가 |
+| :--- | :--- |
+| `movie_review` | IMDB 영화 리뷰 5,000건 (`text2vec` 패키지) |
+| `stop_words` | 영어 불용어 목록 (`tidytext` 패키지) |
+| `get_sentiments("bing")` | Bing 영어 감성 사전 (`tidytext` 패키지) |
+| `nsmc_10k.csv` | 네이버 영화 리뷰 10,000건 |
+| `knu_lexicon.csv` | KNU 한국어 감성사전 |
+| (mecab-ko-dic) | 형태소 분석용 사전. `RmecabKo`를 설치하면 함께 들어오며 `pos()`, `token_morph()`가 안에서 씀 |
 
 
 ## 텍스트 분석의 흐름
@@ -83,11 +96,10 @@ library(RmecabKo)
 
 - 영화 정보 사이트 IMDB의 영화 리뷰
   - 스탠퍼드 대학 연구진이 공개한 IMDB 리뷰 5만 건 가운데 5천 건을 뽑아 `text2vec` 패키지에 넣어 둔 것 (원 자료: <http://ai.stanford.edu/~amaas/data/sentiment/>)
+  - 자료 이름: `movie_review` (`text2vec` 패키지)
   - 열: `id` (리뷰 번호), `sentiment` (긍정 1, 부정 0), `review` (리뷰 본문)
 
 ```{r}
-data(movie_review, package = "text2vec")
-
 movie_review |>
   as_tibble()
 ```
@@ -119,8 +131,8 @@ imdb <- movie_review |>
   as_tibble() |>
   rename(label = sentiment) |>
   mutate(review = review |>
-           str_replace_all(fixed("<br />"), " ") |>
-           str_replace_all(fixed('\\"'), '"'))
+           str_replace_all("<br />", " ") |>
+           str_replace_all(fixed("\\\""), "\""))
 
 imdb |>
   filter(id == "10477_1") |>
@@ -128,8 +140,9 @@ imdb |>
 ```
 
 - `str_replace_all(글, 찾을 것, 바꿀 것)`: stringr 패키지(tidyverse에 포함)의 함수. 글 안에서 찾을 것을 모두 바꿀 것으로 바꿈
-  - `fixed()`: 찾을 것을 쓴 그대로의 글자로 찾으라는 뜻
-  - `'\\"'`: R 코드 안에서 `\"`라는 두 글자를 나타내는 방법. `\` 자체를 쓰려면 `\\`라고 써야 함
+  - `str_replace_all()`은 찾을 것에 들어 있는 몇몇 기호(`\`, `.`, `?` 등)를 특별한 뜻으로 읽음. 이런 기호를 글자 그대로 찾으려면 `fixed()`로 감쌈
+  - `<br />`에는 그런 기호가 없어서 그냥 쓰면 되지만, `\"`에는 `\`가 있어서 `fixed()`가 필요함
+  - `"\\\""`: R 코드 안에서 `\"`라는 두 글자를 나타내는 방법. 위에서 리뷰를 출력했을 때 보이던 모양 그대로임. `"\""`는 따옴표 한 글자
 - `rename(label = sentiment)`: 뒤에서 감성 사전의 `sentiment` 열과 이름이 겹치지 않도록 바꿈
 
 ### 토큰으로 나누기
@@ -140,7 +153,7 @@ imdb |>
 stop_words
 
 stop_words |>
-  count(lexicon)
+  tabyl(lexicon)
 ```
 
 - 세 가지 불용어 목록(SMART, onix, snowball)을 합친 것. 목록마다 기준이 달라 들어 있는 단어가 다름
@@ -181,7 +194,7 @@ bing <- get_sentiments("bing")
 bing
 
 bing |>
-  count(sentiment)
+  tabyl(sentiment)
 ```
 
 - `get_sentiments("bing")`: tidytext 패키지의 함수. 단어를 긍정(positive), 부정(negative) 둘로만 나눈 사전
@@ -193,6 +206,16 @@ imdb_score <- imdb_words |>
   group_by(id) |>
   summarize(score = sum(sentiment == "positive") - sum(sentiment == "negative"))
 
+imdb |>
+  left_join(imdb_score, by = "id") |>
+  summarize(no_match = sum(is.na(score)),
+            share = mean(is.na(score)))
+```
+
+- 사전 단어가 하나도 없는 리뷰는 `imdb_score`에 없으므로, 붙이면 `score`가 `NA`가 됨. 그런 리뷰의 수와 비율
+- 아래에서 `replace_na()`로 이 `NA`를 0으로 바꿈
+
+```{r}
 imdb_pred <- imdb |>
   left_join(imdb_score, by = "id") |>
   mutate(score = replace_na(score, 0),
@@ -275,8 +298,10 @@ pos("영화가 재미없다. 지루하고 안 웃겼다.")
 ```{r}
 nsmc <- read_csv("data/nsmc_10k.csv")
 
+skim(nsmc)
+
 nsmc |>
-  count(label)
+  tabyl(label)
 
 nsmc |>
   head()
@@ -294,7 +319,11 @@ review_1 <- nsmc |>
 review_1
 
 pos(review_1)
+
+token_morph(review_1)
 ```
+
+- `pos()`: 형태소와 품사, `token_morph()`: 형태소만
 
 - 이제 모든 리뷰를 형태소로 나누어 한 행에 하나씩 놓음
 
@@ -318,6 +347,7 @@ nsmc_morph |>
 
 - 리뷰의 내용을 보려면 조사, 어미, 기호는 필요 없으므로 품사로 거름
 - `token_morph()`의 `keep_pos`에 남길 품사를 적으면 그 품사의 형태소만 남음
+  - `keep_pos`는 `token_morph()`의 인자. `unnest_tokens()`가 받아서 `token_morph()`에 넘겨줌
 
 ```{r}
 nsmc |>
@@ -352,7 +382,7 @@ $$
 
 - $n_1, n_0$: 그 단어가 긍정, 부정 리뷰에 나온 횟수. $N_1, N_0$: 긍정, 부정 리뷰의 전체 단어 수
 - 0보다 크면 긍정 리뷰에, 0보다 작으면 부정 리뷰에 상대적으로 많이 나오는 단어
-- 1을 더하는 것은 한쪽에만 나온 단어 때문에 0으로 나누는 일을 막기 위함
+- 각 단어의 횟수($n$)에 1을 더하는 것은, 한쪽 리뷰에 한 번도 나오지 않은 단어 때문에 0으로 나누거나 $\log 0$이 되는 것을 막기 위함. 전체 단어 수($N$)에 더한 1은 관례로, 결과에는 거의 영향이 없음
 
 ```{r}
 word_ratio <- nsmc_words |>
@@ -370,6 +400,7 @@ word_ratio |>
   slice_min(log_ratio, n = 10)
 ```
 
+- `values_fill = 0`: 한쪽 리뷰에만 나온 단어는 다른 쪽 칸이 비게 되는데, 그 칸을 `NA` 대신 0으로 채움 (한 번도 안 나왔다는 뜻)
 - `filter(n_0 + n_1 >= 20)`: 몇 번 나오지 않은 단어는 비율이 크게 흔들리므로 뺌
 
 ```{r}
@@ -395,10 +426,10 @@ word_ratio |>
 
 ```{r}
 symbols <- nsmc |>
-  mutate(exclaim  = str_detect(document, fixed("!")),
+  mutate(exclaim  = str_detect(document, "!"),
          question = str_detect(document, fixed("?")),
          cry      = str_detect(document, "[ㅠㅜ]"),
-         annoyed  = str_detect(document, fixed("ㅡㅡ"))) |>
+         annoyed  = str_detect(document, "ㅡㅡ")) |>
   group_by(label) |>
   summarize(across(exclaim:annoyed, mean))
 
@@ -406,6 +437,7 @@ symbols
 ```
 
 - `str_detect(글, 찾을 것)`: stringr 패키지의 함수. 찾을 것이 들어 있으면 `TRUE`
+  - `fixed("?")`: 물음표도 `\`처럼 특별한 뜻으로 읽히는 기호라서 `fixed()`가 필요함
   - `"[ㅠㅜ]"`: 정규 표현식(regular expression, 글자의 패턴을 나타내는 표기법). 대괄호 안의 글자 중 하나라도 있으면
 - `TRUE`/`FALSE`의 평균은 `TRUE`의 비율
 
@@ -414,7 +446,7 @@ symbols
 #| fig-height: 3.5
 
 symbols |>
-  pivot_longer(-label, names_to = "symbol", values_to = "share") |>
+  pivot_longer(exclaim:annoyed, names_to = "symbol", values_to = "share") |>
   mutate(label = if_else(label == 1, "긍정", "부정"),
          symbol = fct_recode(symbol, "!" = "exclaim", "?" = "question",
                              "ㅠ, ㅜ" = "cry", "ㅡㅡ" = "annoyed")) |>
@@ -442,14 +474,12 @@ symbols |>
 ```{r}
 knu <- read_csv("data/knu_lexicon.csv")
 
-knu
+set.seed(0)
+knu |>
+  slice_sample(n = 10)
 
 knu |>
-  count(polarity)
-
-knu |>
-  filter(word %in% c("좋다", "재미", "재미있다", "재미없다", "지루하다",
-                     "최고", "최악", "ㅠ", "ㅜ"))
+  tabyl(polarity)
 ```
 
 - 열
@@ -458,24 +488,48 @@ knu |>
   - `n_words`: `word`가 몇 단어로 되어 있는지. 원래 사전에는 없고 수업용 파일에 추가한 열
 - 한 단어 항목은 약 6,500개, 두 단어 이상의 표현은 약 8,400개
   - 한 단어 항목도 형태가 섞여 있음: 기본형("좋다"), 명사·어근("재미"), 활용형, 이모티콘
-- 여기서는 가장 단순한 방법을 씀: 형태소를 사전의 한 단어 항목에 그대로 붙임
-  - 형태소 하나에 두 단어짜리 표현을 맞출 수는 없으므로 한 단어 항목만 씀
-  - "좋"은 사전에 "좋다"로만 있어서 붙지 않는 등, 놓치는 항목이 많음
+- 사전의 한 단어 항목만 씀. 형태소 하나에 두 단어짜리 표현을 맞출 수는 없기 때문
+- 사전에는 용언이 "좋다"처럼 기본형으로 들어 있는데, 형태소로 나누면 "좋"처럼 어간만 남음
+  - 그래서 용언은 기본형으로 바꾸어 붙이고, 나머지 형태소(명사, 부사, 이모티콘 등)는 그대로 붙임
 
 ### 리뷰마다 점수 매기기
 
-- 한 단어 항목만 남기고, 형태소 열과 이름을 맞춤(`token`)
+- 용언은 기본형으로, 나머지는 형태소 그대로 모음
+
+```{r}
+nsmc_tokens <- bind_rows(
+  nsmc |>
+    unnest_tokens(token, document, token = token_morph,
+                  drop_pos = c("VV", "VA", "VX", "VCP", "VCN", "XSV", "XSA", "XR")),
+  nsmc |>
+    unnest_tokens(token, document, token = token_lemma)
+)
+```
+
+- `token_lemma()`: RmecabKo 패키지의 함수. 용언(동사, 형용사)을 찾아 기본형으로 바꿈. 예: "좋았다" → "좋다", "지루하고" → "지루하다". 용언만 돌려줌
+- `drop_pos`: `keep_pos`의 반대. 적은 품사를 뺌. 용언과 그 일부(어근 XR, 파생 접미사 XSV, XSA)는 `token_lemma()`로 따로 가져오므로 뺌
+- `bind_rows()`: 두 표를 위아래로 이어 붙임
+- 사전의 한 단어 항목만 남기고, 열 이름을 맞춤(`token`)
 
 ```{r}
 knu_1 <- knu |>
   filter(n_words == 1) |>
   select(token = word, polarity)
 
-nsmc_score <- nsmc_morph |>
+nsmc_score <- nsmc_tokens |>
   inner_join(knu_1, by = "token") |>
   group_by(id) |>
   summarize(score = sum(polarity))
 
+nsmc |>
+  left_join(nsmc_score, by = "id") |>
+  summarize(no_match = sum(is.na(score)),
+            share = mean(is.na(score)))
+```
+
+- 사전에 있는 토큰이 하나도 없는 리뷰의 수와 비율
+
+```{r}
 nsmc_pred <- nsmc |>
   left_join(nsmc_score, by = "id") |>
   mutate(score = replace_na(score, 0))
@@ -485,10 +539,17 @@ nsmc_pred |>
   head()
 ```
 
-- 리뷰마다 점수 = 리뷰에 나온 형태소의 사전 점수 합
-- 사전에 있는 형태소가 하나도 없는 리뷰는 0점
+- 리뷰마다 점수 = 리뷰에 나온 토큰(형태소, 용언의 기본형)의 사전 점수 합
+- 사전에 있는 토큰이 하나도 없는 리뷰는 0점
 
 ### 점수가 높을수록 긍정 리뷰일까
+
+- 먼저 점수가 어떻게 퍼져 있는지 봄
+
+```{r}
+nsmc_pred |>
+  tabyl(score)
+```
 
 ```{r}
 #| fig-width: 6
@@ -521,17 +582,17 @@ nsmc_pred |>
 
 ### 사전과 리뷰가 어긋나는 곳
 
-- 점수를 가장 많이 만든 형태소
+- 사전에 붙은 토큰 중 가장 자주 나온 것
 
 ```{r}
-nsmc_morph |>
+nsmc_tokens |>
   inner_join(knu_1, by = "token") |>
   count(token, polarity, sort = TRUE) |>
   head(15)
 ```
 
-- 사전의 뜻과 리뷰에서 쓰인 뜻이 같은가? 글자만 같고 뜻이 다른 형태소가 붙지는 않았는가?
-- 1부에서 본 "ㅠ"·"ㅜ"는 사전에서 부정. 영화 리뷰에서도 그런가?
+- 사전의 뜻과 리뷰에서 쓰인 뜻이 같은가? 글자만 같고 뜻이 다른 토큰이 붙지는 않았는가?
+- "많다": 사전에서는 긍정(+2)이지만, "말도 안 되는 부분이 너무 많다"처럼 불만에도 쓰임
 - 일반적인 감정 표현으로 만든 사전은 영화 리뷰의 말과 어긋나는 곳이 있음
 - 실제 연구에서는 이런 점수를 많은 문서에 대해 모아서 지수로 씀. 예: 뉴스 기사의 어조로 만든 경기 심리 지수
 
@@ -540,13 +601,16 @@ nsmc_morph |>
 
 | 하고 싶은 일 | 사용할 코드 |
 | :--- | :--- |
-| 글자 바꾸기 | `str_replace_all(글, fixed(찾을 것), 바꿀 것)` |
+| 글자 바꾸기 | `str_replace_all(글, 찾을 것, 바꿀 것)` |
+| 기호를 글자 그대로 찾기 | `fixed(찾을 것)` |
 | 글자가 들어 있는지 | `str_detect(글, 찾을 것)` |
 | (영어) 글을 단어로 나누어 한 행에 하나씩 | `unnest_tokens(word, 글이 든 열)` |
 | (영어) 불용어 빼기 | `anti_join(stop_words, by = "word")` |
 | (한국어) 형태소와 품사 보기 | `pos()` |
 | (한국어) 형태소로 나누어 한 행에 하나씩 | `unnest_tokens(token, 글이 든 열, token = token_morph)` |
-| (한국어) 품사로 거르기 | `token_morph`를 쓸 때 `keep_pos = c("NNG", "VA")` 추가 |
+| (한국어) 품사로 거르기 | `token_morph`를 쓸 때 `keep_pos`(남길 품사) 또는 `drop_pos`(뺄 품사) 추가 |
+| (한국어) 용언을 기본형으로 | `unnest_tokens(token, 글이 든 열, token = token_lemma)` |
+| 두 표를 위아래로 이어 붙이기 | `bind_rows()` |
 | 사전 붙이기 | `inner_join(사전, by = "token")` |
 | 문서별 점수 | `group_by(id)` 후 `summarize(score = sum(polarity))` |
 
@@ -558,13 +622,7 @@ nsmc_morph |>
 
 ## 더 공부할 주제
 
-- 감성 판정의 정확도 높이기
-  - 기본형으로 붙이기: RmecabKo의 `token_lemma()`는 "좋았다"를 "좋다"로 바꿔 줌. 사전의 기본형 항목과 맞출 수 있음
-  - 품사 제한, 부정 표현("안", "못") 처리, 영화 분야 단어를 사전에 추가하기
-- 로지스틱 회귀로 예측하기: 단어 빈도를 변수로 써서 긍정, 부정을 예측하고 사전 방법과 비교 (10, 11주차의 방법)
-- 가중 로그 오즈비(weighted log odds): 두 집단을 가르는 단어를 찾는 더 정교한 지표. `tidylo` 패키지
-- TF-IDF: 특정 문서에만 특히 많이 나오는 단어를 찾는 지표. `bind_tf_idf()`
-- 토픽 모형: 문서들 속의 숨은 주제를 찾는 비지도 학습. `topicmodels` 패키지
+- 감성 판정의 정확도 높이기: 품사 제한, 부정 표현("안", "못") 처리, 영화 분야 단어를 사전에 추가하기
 - 단어 임베딩과 대형 언어 모형(LLM): 단어의 순서와 문맥까지 반영하는 방법
 - 읽을거리
   - Silge and Robinson, *Text Mining with R*: tidytext 저자들의 책. 온라인에 무료 공개 (<https://www.tidytextmining.com>)
@@ -584,10 +642,10 @@ nsmc_morph |>
 
 1. 네이버 영화 리뷰(`nsmc_10k.csv`)로 나만의 가설을 확인해 보시오.
 
-   (1) 긍정 리뷰와 부정 리뷰의 차이에 대한 가설을 하나 세우시오. 수업에서 다루지 않은 것이어야 합니다.
+   (1) 어떤 단어, 표현, 기호가 긍정 리뷰와 부정 리뷰 중 어느 쪽에 더 많이 나올지 가설을 하나 세우고, 그렇게 생각한 이유를 한두 문장으로 적으시오. 수업에서 다룬 것(느낌표, 물음표, ㅠ·ㅜ, ㅡㅡ)은 제외합니다.
 
-   - 예: "부정 리뷰에는 배우 이름보다 감독 이야기가 더 많을 것이다", "긍정 리뷰에는 'ㅋㅋ'가 더 많을 것이다", "부정 리뷰가 더 길 것이다"
+   - 예: "부정 리뷰에는 '감독' 이야기가 더 많을 것이다", "긍정 리뷰에는 'ㅋㅋ'가 더 많을 것이다"
 
-   (2) 가설을 확인하는 코드를 작성하고, 결과를 표나 그림으로 정리하시오.
+   (2) 그 단어(표현, 기호)가 들어 있는 리뷰의 비율을 긍정, 부정 리뷰별로 계산해 표나 그림으로 정리하시오.
 
    (3) 결과가 가설과 맞는지 해석하시오. 결과를 볼 때 주의할 점(예: 찾는 글자가 다른 단어 안에 들어 있는 경우)이 있다면 함께 적으시오.
